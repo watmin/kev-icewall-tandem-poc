@@ -1,0 +1,15 @@
+skips:
+  - B101
+  - B105  # Taxonomy label value contains "secret" but is not a credential.
+  - B112  # Intentional deterministic decode fallback skips malformed blobs.
+exclude_dirs:
+  - tests
+  - __pycache__
+  - node_modules
+  - .venv
+  - .git
+  - build
+  - dist
+  - .mypy_cache
+  - .pytest_cache
+  - .ruff_cache

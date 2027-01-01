@@ -1,0 +1,192 @@
+name: CI quality gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+      - name: Install QA toolchain
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+      - name: Flake8 compatibility lint
+        run: flake8 .
+      - name: Mypy type check
+        run: mypy . --ignore-missing-imports
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+      - name: Install QA toolchain
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Run tests under coverage
+        run: coverage run -m pytest -q
+      - name: Enforce coverage floor
+        run: coverage report --fail-under=80
+      - name: Emit coverage XML
+        run: coverage xml
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.xml
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "package-lock.json"
+      - name: Install QA and documentation toolchains
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+      - name: Markdown lint
+        run: npx --no-install markdownlint-cli2 --config .markdownlint.yaml README.md QUALITY.md SECURITY.md CONTRIBUTING.md
+      - name: YAML lint
+        run: yamllint -c .yamllint.yaml .github .pre-commit-config.yaml .markdownlint.yaml .yamllint.yaml .bandit.yaml
+      - name: GitHub Actions lint
+        run: actionlint .github/workflows/*.yml
+      - name: Repository hygiene
+        run: python scripts/check_repo_hygiene.py
+      - name: Documentation tests
+        run: pytest -q tests/test_docs.py tests/test_quality.py
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+      - name: Install QA toolchain
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Bandit security scan
+        run: bandit -q -r . -c .bandit.yaml -f json -o bandit.json
+      - name: Upload Bandit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandit
+          path: bandit.json
+      - name: Detect secrets against baseline
+        run: git ls-files -z | xargs -0 detect-secrets-hook --baseline .secrets.baseline
+      - name: Dependency vulnerability audit
+        run: pip-audit -r requirements-dev.txt --progress-spinner off
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          license-check: false
+
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: python
+      - uses: github/codeql-action/analyze@v3
+
+  build:
+    needs: [lint, tests, docs, security, codeql]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements-dev.txt"
+      - name: Install build toolchain
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Build sdist and wheel
+        run: python -m build --sdist --wheel
+      - name: Emit CycloneDX SBOM
+        run: cyclonedx-py requirements requirements-dev.txt --pyproject pyproject.toml -o dist/sbom.cdx.json --output-reproducible
+      - name: Install wheel and run contract smoke
+        run: |
+          python -m pip install --force-reinstall dist/*.whl
+          python scripts/build_smoke.py
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-path: "dist/*"
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

@@ -1,0 +1,80 @@
+minimum_pre_commit_version: "4.7.0"
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: repo-hygiene
+        name: Repository hygiene
+        entry: python scripts/check_repo_hygiene.py
+        language: system
+        types: [text]
+        pass_filenames: true
+      - id: ruff-check
+        name: Ruff lint
+        entry: ruff check .
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: ruff-format-check
+        name: Ruff format check
+        entry: ruff format --check .
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: flake8
+        name: Flake8 compatibility lint
+        entry: flake8 .
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: mypy
+        name: Mypy type check
+        entry: mypy . --ignore-missing-imports
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: markdownlint
+        name: Markdown lint
+        entry: npx --no-install markdownlint-cli2 --config .markdownlint.yaml
+        language: system
+        files: \.(md|markdown)$
+        pass_filenames: true
+      - id: yamllint
+        name: YAML lint
+        entry: yamllint -c .yamllint.yaml
+        language: system
+        files: \.ya?ml$
+        pass_filenames: true
+      - id: actionlint
+        name: GitHub Actions lint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+        pass_filenames: true
+      - id: detect-secrets
+        name: Detect secrets against baseline
+        entry: detect-secrets-hook --baseline .secrets.baseline
+        language: system
+        types: [text]
+        pass_filenames: true
+      - id: bandit
+        name: Bandit security scan
+        entry: bandit -q -r . -c .bandit.yaml
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pytest-coverage
+        name: Tests and coverage gate
+        entry: bash -c 'coverage run -m pytest -q && coverage report --fail-under=80'
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pip-audit
+        name: Dependency vulnerability audit
+        entry: pip-audit -r requirements-dev.txt --progress-spinner off
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]

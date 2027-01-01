@@ -1,0 +1,9 @@
+{
+  "name": "kev-tandem-replica-docs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Markdown lint toolchain for the kev tandem replica documentation.",
+  "devDependencies": {
+    "markdownlint-cli2": "0.25.0"
+  }
+}

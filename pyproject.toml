@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kev-tandem-replica"
+version = "0.1.0"
+description = "Modular active-path replica of the KeV gate / IceWall adjudicator tandem survivor."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.setuptools]
+py-modules = [
+    "taxonomy",
+    "constants",
+    "rendering",
+    "questions",
+    "scoring",
+    "decision",
+    "candidate",
+    "candidate_replica",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["__pycache__", "tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "BLE", "PLW", "RUF", "PIE"]
+ignore = ["SIM102", "RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"constants.py" = ["E501"]
+"taxonomy.py" = ["E501"]
+"questions.py" = ["E501"]
+"candidate.py" = ["E402"]
+"candidate_replica.py" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+exclude = ["^tests/fixtures/", "^build/", "^dist/"]
+warn_unused_configs = true
+check_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-config"
+
+[tool.coverage.run]
+branch = false
+source = ["."]
+omit = ["tests/*", "__pycache__/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true

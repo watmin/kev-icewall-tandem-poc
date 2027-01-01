@@ -1,0 +1,11 @@
+[flake8]
+max-line-length = 120
+extend-ignore = E203, W503
+exclude = .git,__pycache__,.venv,node_modules,build,dist,htmlcov,.mypy_cache,.ruff_cache,.pytest_cache,tests/fixtures
+per-file-ignores =
+    constants.py:E501
+    taxonomy.py:E501
+    questions.py:E501
+    candidate.py:E402
+    candidate_replica.py:E402
+    tests/test_parity.py:E402
